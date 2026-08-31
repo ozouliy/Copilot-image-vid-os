@@ -7,15 +7,18 @@ les gérants de bars en Afrique. Deux types de comptes : **Propriétaire** et **
 
 - **Authentification maison** : identifiant + code PIN à 4 chiffres (pas d'OAuth), PIN
   haché avec bcrypt en base de données.
-- **Écran Caissière** : saisie rapide d'une vente (catégorie, article depuis le stock,
-  quantité, prix modifiable, mode de paiement), calcul automatique du CA brut/net,
-  liste des ventes du jour. Interface avec gros boutons, pensée mobile/tablette.
+- **Écran Caissière** : vente au format **panier** (plusieurs articles réglés en une
+  seule fois), catégorie/article depuis le stock, prix modifiable, mode de paiement
+  (dont vente à crédit avec choix/création du client), calcul automatique du CA
+  brut/net, liste des ventes du jour, **reçu imprimable** après chaque vente. Interface
+  avec gros boutons, pensée mobile/tablette.
 - **Tableau de bord Propriétaire** : KPI du mois (CA net, charges, bénéfice net, alertes
   stock), graphiques (CA par catégorie, charges, mode de paiement), gestion du stock
   avec alerte visuelle et **prévision de rupture** basée sur les ventes des 7 derniers
-  jours, gestion des charges, gestion des comptes caissières (création, désactivation,
-  réinitialisation du PIN) et paramètres (nom du bar, objectif de CA, catégories
-  personnalisables).
+  jours, gestion des charges, **suivi des crédits clients** (solde dû, remboursements),
+  **export Excel** (ventes, charges, stock, résumé du mois), gestion des comptes
+  caissières (création, désactivation, réinitialisation du PIN) et paramètres (nom du
+  bar, objectif de CA, catégories personnalisables).
 
 ## Stack technique
 
@@ -84,9 +87,26 @@ Ce compte a accès à tout. Les fois suivantes, l'écran de connexion classique
 
 1. Connectez-vous avec l'identifiant et le PIN fournis par le Propriétaire.
 2. Choisissez une catégorie, un article (le prix se pré-remplit depuis le stock mais
-   reste modifiable), une quantité et un mode de paiement, puis validez la vente.
-3. Le stock est automatiquement décrémenté et la vente apparaît dans la liste
-   « Mes ventes du jour ».
+   reste modifiable) et une quantité, puis cliquez sur **« + Ajouter au panier »**.
+   Répétez pour chaque article demandé par le client.
+3. Choisissez le **mode de paiement** pour l'ensemble du panier. Pour une vente à
+   crédit, sélectionnez le client (ou créez-le à la volée), puis validez la vente.
+4. Le stock est automatiquement décrémenté, la vente apparaît dans « Mes ventes du
+   jour », et un **reçu imprimable** est disponible immédiatement (icône 🧾).
+
+## Crédits clients
+
+Une vente réglée en « Crédit client » enregistre la dette du client. Le Propriétaire
+suit l'ensemble des soldes dus dans **Crédits clients** (tableau de bord), où il peut
+aussi enregistrer un remboursement (partiel ou total) — la caissière peut également
+encaisser un remboursement au comptoir via l'API dédiée.
+
+## Export comptable
+
+Depuis le tableau de bord, le bouton **« Exporter (Excel) »** télécharge un classeur
+`.xlsx` du mois en cours avec 4 feuilles : Résumé (KPI du mois), Ventes (détail ligne
+par ligne), Charges et Stock (valeur du stock actuel) — prêt à transmettre à un
+comptable.
 
 ## Modèle de calcul
 
@@ -95,6 +115,9 @@ Ce compte a accès à tout. Les fois suivantes, l'écran de connexion classique
   la marge brute réalisée sur la vente.
 - **Bénéfice net** (tableau de bord) = somme des CA net du mois − total des charges
   du mois.
+- Une vente (« Transaction ») peut contenir plusieurs lignes (articles) réglées en une
+  seule fois avec un seul mode de paiement ; chaque ligne décrémente son propre article
+  en stock.
 
 ## Structure du projet
 

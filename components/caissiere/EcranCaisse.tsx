@@ -4,38 +4,55 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Champ, Entree, Selection } from "@/components/ui/Field";
 import { Carte, Alerte } from "@/components/ui/Card";
-import { formatFcfa, formatHeure, MODES_PAIEMENT } from "@/lib/format";
-import type { ArticleStockDTO, ModePaiement, VenteDTO } from "@/lib/types";
+import { formatFcfa, formatHeure, labelModePaiement, MODES_PAIEMENT } from "@/lib/format";
+import type { ArticleStockDTO, ClientDTO, ModePaiement, TransactionDTO } from "@/lib/types";
+
+interface LignePanier {
+  cle: string;
+  articleId: string;
+  article: string;
+  unite: string;
+  quantite: number;
+  prixUnitaire: number;
+}
 
 export function EcranCaisse() {
   const [articles, setArticles] = useState<ArticleStockDTO[]>([]);
-  const [ventesDuJour, setVentesDuJour] = useState<VenteDTO[]>([]);
+  const [ventesDuJour, setVentesDuJour] = useState<TransactionDTO[]>([]);
+  const [clients, setClients] = useState<ClientDTO[]>([]);
   const [chargement, setChargement] = useState(true);
 
   const [categorie, setCategorie] = useState("");
   const [articleId, setArticleId] = useState("");
   const [quantite, setQuantite] = useState("1");
   const [prixUnitaire, setPrixUnitaire] = useState("0");
+
+  const [panier, setPanier] = useState<LignePanier[]>([]);
   const [modePaiement, setModePaiement] = useState<ModePaiement>("ESPECES");
+  const [clientId, setClientId] = useState("");
+  const [nouveauClientNom, setNouveauClientNom] = useState("");
+  const [nouveauClientTelephone, setNouveauClientTelephone] = useState("");
+  const [creationClient, setCreationClient] = useState(false);
 
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [succes, setSucces] = useState<string | null>(null);
+  const [derniereVenteId, setDerniereVenteId] = useState<string | null>(null);
 
-  // N'initialise la catégorie/article/prix par défaut qu'au tout premier chargement,
-  // pour ne pas écraser la saisie en cours à chaque rafraîchissement après une vente.
   const premierChargement = useRef(true);
 
   async function chargerDonnees() {
-    const [resArticles, resVentes] = await Promise.all([
+    const [resArticles, resVentes, resClients] = await Promise.all([
       fetch("/api/stock"),
       fetch("/api/sales"),
+      fetch("/api/clients?actifs=1"),
     ]);
     const dataArticles = await resArticles.json();
     const dataVentes = await resVentes.json();
+    const dataClients = await resClients.json();
     const nouveauxArticles: ArticleStockDTO[] = dataArticles.articles ?? [];
     setArticles(nouveauxArticles);
     setVentesDuJour(dataVentes.ventes ?? []);
+    setClients(dataClients.clients ?? []);
 
     if (premierChargement.current) {
       premierChargement.current = false;
@@ -62,7 +79,6 @@ export function EcranCaisse() {
   );
   const articleSelectionne = articles.find((a) => a.id === articleId);
 
-  // Choix d'une catégorie : sélectionne aussitôt son premier article et pré-remplit son prix.
   function choisirCategorie(cat: string) {
     setCategorie(cat);
     const premier = articles.find((a) => a.categorie === cat);
@@ -70,7 +86,6 @@ export function EcranCaisse() {
     setPrixUnitaire(premier ? String(premier.prixVente) : "0");
   }
 
-  // Choix d'un article : le prix unitaire se pré-remplit depuis le stock, mais reste modifiable.
   function choisirArticle(id: string) {
     setArticleId(id);
     const article = articles.find((a) => a.id === id);
@@ -79,27 +94,61 @@ export function EcranCaisse() {
 
   const quantiteNum = Number(quantite) || 0;
   const prixNum = Number(prixUnitaire) || 0;
-  const caBrutApercu = quantiteNum * prixNum;
-  const caNetApercu = caBrutApercu - quantiteNum * (articleSelectionne?.prixAchat ?? 0);
 
-  const totalJourBrut = ventesDuJour.reduce((acc, v) => acc + v.caBrut, 0);
-  const totalJourNet = ventesDuJour.reduce((acc, v) => acc + v.caNet, 0);
+  function ajouterAuPanier() {
+    if (!articleSelectionne || quantiteNum <= 0 || prixNum < 0) return;
+    setPanier((p) => [
+      ...p,
+      {
+        cle: `${articleSelectionne.id}-${Date.now()}`,
+        articleId: articleSelectionne.id,
+        article: articleSelectionne.article,
+        unite: articleSelectionne.unite,
+        quantite: quantiteNum,
+        prixUnitaire: prixNum,
+      },
+    ]);
+    setQuantite("1");
+  }
 
-  async function soumettre(e: FormEvent) {
+  function retirerDuPanier(cle: string) {
+    setPanier((p) => p.filter((l) => l.cle !== cle));
+  }
+
+  const totalPanier = panier.reduce((acc, l) => acc + l.quantite * l.prixUnitaire, 0);
+
+  const totalJourBrut = ventesDuJour.reduce((acc, v) => acc + v.caBrutTotal, 0);
+  const totalJourNet = ventesDuJour.reduce((acc, v) => acc + v.caNetTotal, 0);
+
+  async function creerClient() {
+    const nom = nouveauClientNom.trim();
+    if (!nom) return;
+    const res = await fetch("/api/clients", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nom, telephone: nouveauClientTelephone.trim() || undefined }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setClients((c) => [...c, data.client]);
+      setClientId(data.client.id);
+      setNouveauClientNom("");
+      setNouveauClientTelephone("");
+      setCreationClient(false);
+    }
+  }
+
+  async function validerVente(e: FormEvent) {
     e.preventDefault();
     setErreur(null);
-    setSucces(null);
+    setDerniereVenteId(null);
 
-    if (!articleId) {
-      setErreur("Sélectionnez un article.");
+    if (panier.length === 0) {
+      setErreur("Le panier est vide : ajoutez au moins un article.");
       return;
     }
-    if (quantiteNum <= 0) {
-      setErreur("La quantité doit être supérieure à 0.");
-      return;
-    }
-    if (prixNum < 0) {
-      setErreur("Le prix unitaire est invalide.");
+    if (modePaiement === "CREDIT_CLIENT" && !clientId) {
+      setErreur("Choisissez (ou créez) le client pour une vente à crédit.");
       return;
     }
 
@@ -108,15 +157,25 @@ export function EcranCaisse() {
       const res = await fetch("/api/sales", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ articleId, quantite: quantiteNum, prixUnitaire: prixNum, modePaiement }),
+        body: JSON.stringify({
+          lignes: panier.map((l) => ({
+            articleId: l.articleId,
+            quantite: l.quantite,
+            prixUnitaire: l.prixUnitaire,
+          })),
+          modePaiement,
+          clientId: modePaiement === "CREDIT_CLIENT" ? clientId : undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         setErreur(data.error ?? "Impossible d'enregistrer la vente.");
         return;
       }
-      setSucces(`Vente enregistrée : ${formatFcfa(data.vente.caBrut)}`);
-      setQuantite("1");
+      setDerniereVenteId(data.vente.id);
+      setPanier([]);
+      setModePaiement("ESPECES");
+      setClientId("");
       await chargerDonnees();
     } catch {
       setErreur("Erreur réseau, veuillez réessayer.");
@@ -140,9 +199,21 @@ export function EcranCaisse() {
 
   return (
     <div className="flex flex-col gap-5">
-      <form onSubmit={soumettre} className="flex flex-col gap-4">
+      <form onSubmit={validerVente} className="flex flex-col gap-4">
         {erreur && <Alerte type="erreur">{erreur}</Alerte>}
-        {succes && <Alerte type="succes">{succes}</Alerte>}
+        {derniereVenteId && (
+          <Alerte type="succes">
+            Vente enregistrée !{" "}
+            <a
+              href={`/recu/${derniereVenteId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold underline"
+            >
+              🧾 Voir / imprimer le reçu
+            </a>
+          </Alerte>
+        )}
 
         <Champ label="Catégorie">
           <div className="flex flex-wrap gap-2">
@@ -168,7 +239,6 @@ export function EcranCaisse() {
             value={articleId}
             onChange={(e) => choisirArticle(e.target.value)}
             className="bouton-tactile"
-            required
           >
             {articlesFiltres.map((a) => (
               <option key={a.id} value={a.id}>
@@ -194,7 +264,6 @@ export function EcranCaisse() {
                 onChange={(e) => setQuantite(e.target.value.replace(/[^\d.]/g, ""))}
                 inputMode="decimal"
                 className="bouton-tactile text-center text-lg font-semibold"
-                required
               />
               <button
                 type="button"
@@ -213,44 +282,119 @@ export function EcranCaisse() {
               onChange={(e) => setPrixUnitaire(e.target.value.replace(/[^\d.]/g, ""))}
               inputMode="decimal"
               className="bouton-tactile text-lg font-semibold"
-              required
             />
           </Champ>
         </div>
 
-        <Champ label="Mode de paiement">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {MODES_PAIEMENT.map((m) => (
-              <button
-                key={m.value}
-                type="button"
-                onClick={() => setModePaiement(m.value)}
-                className={`bouton-tactile rounded-xl border px-3 font-semibold transition-colors ${
-                  modePaiement === m.value
-                    ? "border-orange bg-orange text-white"
-                    : "border-bordure bg-white text-foreground hover:bg-orange-clair"
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </Champ>
-
-        <Carte className="flex items-center justify-between bg-vert-clair">
-          <div>
-            <p className="text-sm text-texte-doux">CA brut de la vente</p>
-            <p className="text-xl font-bold text-vert-fonce">{formatFcfa(caBrutApercu)}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-sm text-texte-doux">CA net de la vente</p>
-            <p className="text-xl font-bold text-vert-fonce">{formatFcfa(caNetApercu)}</p>
-          </div>
-        </Carte>
-
-        <Button type="submit" tactile disabled={envoi} className="text-lg">
-          {envoi ? "Enregistrement…" : "✓ Enregistrer la vente"}
+        <Button type="button" variante="secondaire" tactile onClick={ajouterAuPanier}>
+          + Ajouter au panier
         </Button>
+
+        <div>
+          <p className="mb-2 text-sm font-medium text-texte-doux">
+            Panier {panier.length > 0 && `(${panier.length} article${panier.length > 1 ? "s" : ""})`}
+          </p>
+          {panier.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-bordure px-4 py-6 text-center text-sm text-texte-doux">
+              Le panier est vide. Ajoutez un ou plusieurs articles ci-dessus.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {panier.map((l) => (
+                <li
+                  key={l.cle}
+                  className="flex items-center justify-between rounded-xl border border-bordure bg-white px-4 py-2.5"
+                >
+                  <div>
+                    <p className="font-semibold">
+                      {l.article} × {l.quantite} {l.unite}
+                    </p>
+                    <p className="text-xs text-texte-doux">{formatFcfa(l.prixUnitaire)} / unité</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <p className="font-bold text-vert-fonce">{formatFcfa(l.quantite * l.prixUnitaire)}</p>
+                    <button
+                      type="button"
+                      onClick={() => retirerDuPanier(l.cle)}
+                      className="text-xl font-bold text-danger"
+                      aria-label="Retirer du panier"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {panier.length > 0 && (
+          <>
+            <Champ label="Mode de paiement">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {MODES_PAIEMENT.map((m) => (
+                  <button
+                    key={m.value}
+                    type="button"
+                    onClick={() => setModePaiement(m.value)}
+                    className={`bouton-tactile rounded-xl border px-3 font-semibold transition-colors ${
+                      modePaiement === m.value
+                        ? "border-orange bg-orange text-white"
+                        : "border-bordure bg-white text-foreground hover:bg-orange-clair"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </Champ>
+
+            {modePaiement === "CREDIT_CLIENT" && (
+              <Carte className="flex flex-col gap-3 bg-orange-clair/40">
+                <Champ label="Client">
+                  <Selection value={clientId} onChange={(e) => setClientId(e.target.value)} className="bouton-tactile">
+                    <option value="">— Choisir un client —</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nom} {c.soldeDu > 0 ? `(doit déjà ${formatFcfa(c.soldeDu)})` : ""}
+                      </option>
+                    ))}
+                  </Selection>
+                </Champ>
+                {creationClient ? (
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                    <Champ label="Nom du nouveau client" className="flex-1">
+                      <Entree value={nouveauClientNom} onChange={(e) => setNouveauClientNom(e.target.value)} />
+                    </Champ>
+                    <Champ label="Téléphone (optionnel)" className="flex-1">
+                      <Entree value={nouveauClientTelephone} onChange={(e) => setNouveauClientTelephone(e.target.value)} />
+                    </Champ>
+                    <Button type="button" variante="secondaire" onClick={creerClient}>
+                      Créer
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setCreationClient(true)}
+                    className="self-start text-sm font-semibold text-vert-fonce underline"
+                  >
+                    + Nouveau client
+                  </button>
+                )}
+              </Carte>
+            )}
+
+            <Carte className="flex items-center justify-between bg-vert-clair">
+              <p className="text-sm text-texte-doux">Total du panier</p>
+              <p className="text-xl font-bold text-vert-fonce">{formatFcfa(totalPanier)}</p>
+            </Carte>
+
+            <Button type="submit" tactile disabled={envoi} className="text-lg">
+              {envoi ? "Enregistrement…" : "✓ Valider la vente"}
+            </Button>
+          </>
+        )}
       </form>
 
       <div>
@@ -278,13 +422,27 @@ export function EcranCaisse() {
             >
               <div>
                 <p className="font-semibold">
-                  {v.article.article} × {v.quantite}
+                  {v.lignes.length === 1
+                    ? `${v.lignes[0].article.article} × ${v.lignes[0].quantite}`
+                    : `${v.lignes.length} articles`}
                 </p>
                 <p className="text-xs text-texte-doux">
-                  {formatHeure(v.date)} · {v.categorie}
+                  {formatHeure(v.date)} · {v.client ? `Crédit — ${v.client.nom}` : labelModePaiement(v.modePaiement)}
                 </p>
               </div>
-              <p className="font-bold text-vert-fonce">{formatFcfa(v.caBrut)}</p>
+              <div className="flex items-center gap-3">
+                <p className="font-bold text-vert-fonce">{formatFcfa(v.caBrutTotal)}</p>
+                <a
+                  href={`/recu/${v.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-lg"
+                  aria-label="Voir le reçu"
+                  title="Voir le reçu"
+                >
+                  🧾
+                </a>
+              </div>
             </li>
           ))}
           {ventesDuJour.length === 0 && (

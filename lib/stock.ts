@@ -21,7 +21,7 @@ export async function getPrevisionRupture(): Promise<{
     prisma.articleStock.findMany({ where: { actif: true } }),
     prisma.sale.groupBy({
       by: ["articleId"],
-      where: { date: { gte: il7Jours } },
+      where: { transaction: { date: { gte: il7Jours } } },
       _sum: { quantite: true },
     }),
   ]);

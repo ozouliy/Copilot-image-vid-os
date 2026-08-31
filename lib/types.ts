@@ -19,17 +19,41 @@ export interface ArticleStockDTO {
   actif: boolean;
 }
 
-export interface VenteDTO {
+export interface LigneVenteDTO {
   id: string;
-  date: string;
   categorie: string;
   quantite: number;
   prixUnitaire: number;
-  modePaiement: ModePaiement;
   caBrut: number;
   caNet: number;
   article: { id: string; article: string; unite: string };
+}
+
+export interface TransactionDTO {
+  id: string;
+  date: string;
+  modePaiement: ModePaiement;
+  caBrutTotal: number;
+  caNetTotal: number;
+  lignes: LigneVenteDTO[];
   caissiere?: { nom: string };
+  client?: { id: string; nom: string } | null;
+}
+
+export interface ClientDTO {
+  id: string;
+  nom: string;
+  telephone: string | null;
+  actif: boolean;
+  soldeDu: number;
+}
+
+export interface RemboursementDTO {
+  id: string;
+  clientId: string;
+  montant: number;
+  date: string;
+  note: string | null;
 }
 
 export interface CaissiereDTO {

@@ -7,6 +7,7 @@ const ONGLETS = [
   { href: "/dashboard", label: "Tableau de bord" },
   { href: "/dashboard/stock", label: "Stock" },
   { href: "/dashboard/charges", label: "Charges" },
+  { href: "/dashboard/credits", label: "Crédits clients" },
   { href: "/dashboard/comptes", label: "Comptes caissières" },
   { href: "/dashboard/parametres", label: "Paramètres" },
 ];

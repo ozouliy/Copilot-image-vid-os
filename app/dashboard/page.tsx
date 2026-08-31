@@ -19,9 +19,17 @@ export default async function PageTableauDeBord() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h2 className="text-xl font-bold capitalize">{moisEnCours}</h2>
-        <p className="text-sm text-texte-doux">Vue d&apos;ensemble du mois en cours</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold capitalize">{moisEnCours}</h2>
+          <p className="text-sm text-texte-doux">Vue d&apos;ensemble du mois en cours</p>
+        </div>
+        <a
+          href="/api/export/xlsx"
+          className="inline-flex items-center gap-2 rounded-xl border border-vert-fonce bg-white px-4 py-2.5 font-semibold text-vert-fonce hover:bg-vert-clair"
+        >
+          📊 Exporter (Excel)
+        </a>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

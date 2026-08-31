@@ -24,16 +24,16 @@ enum ModePaiement {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  nom       String
-  identifiant String @unique
-  pinHash   String
-  role      Role
-  actif     Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  nom         String
+  identifiant String   @unique
+  pinHash     String
+  role        Role
+  actif       Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  ventes Sale[]
+  transactions Transaction[]
 
   @@map("users")
 }
@@ -51,28 +51,73 @@ model ArticleStock {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  ventes Sale[]
+  lignesVente Sale[]
 
   @@map("articles_stock")
   @@unique([categorie, article])
 }
 
+/// Un client à qui l'on peut vendre à crédit et dont on suit la dette.
+model Client {
+  id        String   @id @default(cuid())
+  nom       String
+  telephone String?
+  actif     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transactions   Transaction[]
+  remboursements Remboursement[]
+
+  @@map("clients")
+}
+
+/// Une vente au comptoir : un panier d'une ou plusieurs lignes (articles),
+/// réglé en une seule fois avec un seul mode de paiement.
+model Transaction {
+  id           String       @id @default(cuid())
+  date         DateTime     @default(now())
+  caissiereId  String
+  caissiere    User         @relation(fields: [caissiereId], references: [id])
+  modePaiement ModePaiement
+  clientId     String?
+  client       Client?      @relation(fields: [clientId], references: [id])
+  caBrutTotal  Float
+  caNetTotal   Float
+  createdAt    DateTime     @default(now())
+
+  lignes Sale[]
+
+  @@map("transactions")
+}
+
+/// Une ligne (un article vendu, avec sa quantité) au sein d'une Transaction.
 model Sale {
-  id            String       @id @default(cuid())
-  date          DateTime     @default(now())
-  caissiereId   String
-  caissiere     User         @relation(fields: [caissiereId], references: [id])
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   articleId     String
   article       ArticleStock @relation(fields: [articleId], references: [id])
   categorie     String
   quantite      Float
   prixUnitaire  Float
-  modePaiement  ModePaiement
   caBrut        Float
   caNet         Float
-  createdAt     DateTime     @default(now())
 
   @@map("ventes")
+}
+
+/// Un remboursement (partiel ou total) d'un client sur son crédit en cours.
+model Remboursement {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id])
+  montant   Float
+  date      DateTime @default(now())
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@map("remboursements_credit")
 }
 
 model Expense {
@@ -87,13 +132,13 @@ model Expense {
 }
 
 model Settings {
-  id                    String  @id @default("settings")
-  nomBar                String  @default("Mon Bar")
-  objectifCaMensuel     Float   @default(0)
-  seuilAlerteStock      Float   @default(3)
-  categoriesArticles    String  @default("[]")
-  categoriesCharges     String  @default("[]")
-  updatedAt             DateTime @updatedAt
+  id                 String   @id @default("settings")
+  nomBar             String   @default("Mon Bar")
+  objectifCaMensuel  Float    @default(0)
+  seuilAlerteStock   Float    @default(3)
+  categoriesArticles String   @default("[]")
+  categoriesCharges  String   @default("[]")
+  updatedAt          DateTime @updatedAt
 
   @@map("parametres")
 }

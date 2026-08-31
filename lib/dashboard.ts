@@ -6,28 +6,33 @@ import type { DashboardDTO } from "@/lib/types";
 /** Calcule les indicateurs et répartitions du tableau de bord Propriétaire pour un mois donné. */
 export async function getDashboardData(mois?: string): Promise<DashboardDTO> {
   const { debut, fin } = bornesMois(mois);
+  const fenetreMois = { gte: debut, lt: fin };
 
-  const [ventesParCategorie, ventesParMode, charges, articles, settings] = await Promise.all([
-    prisma.sale.groupBy({
-      by: ["categorie"],
-      where: { date: { gte: debut, lt: fin } },
-      _sum: { caNet: true, caBrut: true },
+  const [totauxMois, ventesParCategorie, ventesParMode, charges, articles, settings] = await Promise.all([
+    prisma.transaction.aggregate({
+      where: { date: fenetreMois },
+      _sum: { caNetTotal: true },
     }),
     prisma.sale.groupBy({
+      by: ["categorie"],
+      where: { transaction: { date: fenetreMois } },
+      _sum: { caNet: true },
+    }),
+    prisma.transaction.groupBy({
       by: ["modePaiement"],
-      where: { date: { gte: debut, lt: fin } },
-      _sum: { caBrut: true },
+      where: { date: fenetreMois },
+      _sum: { caBrutTotal: true },
     }),
     prisma.expense.groupBy({
       by: ["categorie"],
-      where: { date: { gte: debut, lt: fin } },
+      where: { date: fenetreMois },
       _sum: { montant: true },
     }),
     prisma.articleStock.findMany({ where: { actif: true } }),
     getOrCreateSettings(),
   ]);
 
-  const caNet = ventesParCategorie.reduce((acc, v) => acc + (v._sum.caNet ?? 0), 0);
+  const caNet = totauxMois._sum.caNetTotal ?? 0;
   const chargesTotales = charges.reduce((acc, c) => acc + (c._sum.montant ?? 0), 0);
   const beneficeNet = caNet - chargesTotales;
   const articlesEnAlerte = articles.filter((a) => a.stockActuel < a.seuilMinimum).length;
@@ -45,7 +50,7 @@ export async function getDashboardData(mois?: string): Promise<DashboardDTO> {
       .map((c) => ({ categorie: c.categorie, total: c._sum.montant ?? 0 }))
       .sort((a, b) => b.total - a.total),
     caParModePaiement: ventesParMode
-      .map((v) => ({ mode: v.modePaiement, total: v._sum.caBrut ?? 0 }))
+      .map((v) => ({ mode: v.modePaiement, total: v._sum.caBrutTotal ?? 0 }))
       .sort((a, b) => b.total - a.total),
     objectifCaMensuel,
     progressionObjectifPct,
