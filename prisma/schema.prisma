@@ -1,0 +1,144 @@
+// Schema Prisma - Application de gestion de bar
+// Documentation : https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  PROPRIETAIRE
+  CAISSIERE
+}
+
+enum ModePaiement {
+  ESPECES
+  MOBILE_MONEY
+  CARTE_BANCAIRE
+  VIREMENT
+  CREDIT_CLIENT
+}
+
+model User {
+  id          String   @id @default(cuid())
+  nom         String
+  identifiant String   @unique
+  pinHash     String
+  role        Role
+  actif       Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  transactions Transaction[]
+
+  @@map("users")
+}
+
+model ArticleStock {
+  id           String   @id @default(cuid())
+  categorie    String
+  article      String
+  unite        String   @default("unité")
+  stockActuel  Float    @default(0)
+  seuilMinimum Float    @default(0)
+  prixAchat    Float    @default(0)
+  prixVente    Float    @default(0)
+  actif        Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  lignesVente Sale[]
+
+  @@map("articles_stock")
+  @@unique([categorie, article])
+}
+
+/// Un client à qui l'on peut vendre à crédit et dont on suit la dette.
+model Client {
+  id        String   @id @default(cuid())
+  nom       String
+  telephone String?
+  actif     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transactions   Transaction[]
+  remboursements Remboursement[]
+
+  @@map("clients")
+}
+
+/// Une vente au comptoir : un panier d'une ou plusieurs lignes (articles),
+/// réglé en une seule fois avec un seul mode de paiement.
+model Transaction {
+  id           String       @id @default(cuid())
+  date         DateTime     @default(now())
+  caissiereId  String
+  caissiere    User         @relation(fields: [caissiereId], references: [id])
+  modePaiement ModePaiement
+  clientId     String?
+  client       Client?      @relation(fields: [clientId], references: [id])
+  caBrutTotal  Float
+  caNetTotal   Float
+  createdAt    DateTime     @default(now())
+
+  lignes Sale[]
+
+  @@map("transactions")
+}
+
+/// Une ligne (un article vendu, avec sa quantité) au sein d'une Transaction.
+model Sale {
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  articleId     String
+  article       ArticleStock @relation(fields: [articleId], references: [id])
+  categorie     String
+  quantite      Float
+  prixUnitaire  Float
+  caBrut        Float
+  caNet         Float
+
+  @@map("ventes")
+}
+
+/// Un remboursement (partiel ou total) d'un client sur son crédit en cours.
+model Remboursement {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id])
+  montant   Float
+  date      DateTime @default(now())
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@map("remboursements_credit")
+}
+
+model Expense {
+  id        String   @id @default(cuid())
+  date      DateTime @default(now())
+  categorie String
+  libelle   String
+  montant   Float
+  createdAt DateTime @default(now())
+
+  @@map("charges")
+}
+
+model Settings {
+  id                 String   @id @default("settings")
+  nomBar             String   @default("Mon Bar")
+  objectifCaMensuel  Float    @default(0)
+  seuilAlerteStock   Float    @default(3)
+  categoriesArticles String   @default("[]")
+  categoriesCharges  String   @default("[]")
+  updatedAt          DateTime @updatedAt
+
+  @@map("parametres")
+}

@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f4f7f4;
+  --foreground: #1b2a1e;
+
+  /* Palette de l'application : vert principal, orange d'accent */
+  --color-vert-fonce: #2e7d32;
+  --color-vert: #43a047;
+  --color-vert-clair: #e8f5e9;
+  --color-orange: #fb8c00;
+  --color-orange-clair: #fff3e0;
+
+  --color-carte: #ffffff;
+  --color-bordure: #e2e8e2;
+  --color-texte-doux: #5b6b5e;
+  --color-danger: #d32f2f;
+  --color-danger-clair: #fdecea;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-vert-fonce: var(--color-vert-fonce);
+  --color-vert: var(--color-vert);
+  --color-vert-clair: var(--color-vert-clair);
+  --color-orange: var(--color-orange);
+  --color-orange-clair: var(--color-orange-clair);
+  --color-carte: var(--color-carte);
+  --color-bordure: var(--color-bordure);
+  --color-texte-doux: var(--color-texte-doux);
+  --color-danger: var(--color-danger);
+  --color-danger-clair: var(--color-danger-clair);
+  --font-sans: var(--font-inter);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Boutons "gros" utilisés sur l'écran Caissière pour un usage rapide au doigt */
+.bouton-tactile {
+  min-height: 3.25rem;
+  font-size: 1.05rem;
+}
+
+::selection {
+  background: var(--color-vert);
+  color: white;
+}
